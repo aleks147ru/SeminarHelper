@@ -1,0 +1,49 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt pyaudiowpatch pyinstaller
+      - name: Build exe
+        run: pyinstaller --noconfirm --onefile --windowed --name SeminarHelper app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SeminarHelper-Windows
+          path: dist/SeminarHelper.exe
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build audio helper
+        run: swiftc -O -target arm64-apple-macos13.0 mac/audiocap.swift -o audiocap
+      - name: Install
+        run: pip install -r requirements.txt pyinstaller
+      - name: Build app
+        run: |
+          pyinstaller --noconfirm --windowed --name SeminarHelper \
+            --osx-bundle-identifier ru.seminar.helper \
+            --add-binary "audiocap:." app.py
+          PLIST=dist/SeminarHelper.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSScreenCaptureUsageDescription string 'Чтобы слышать звук семинара и видеть слайды'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 13.0" "$PLIST" || true
+          codesign --force --deep -s - dist/SeminarHelper.app
+      - name: Make dmg
+        run: hdiutil create -volname SeminarHelper -srcfolder dist/SeminarHelper.app -ov -format UDZO SeminarHelper.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SeminarHelper-macOS
+          path: SeminarHelper.dmg
